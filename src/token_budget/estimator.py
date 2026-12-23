@@ -98,12 +98,20 @@ def _detect_hog(path: Path, tokens: int) -> tuple[bool, str]:
 
 
 def analyze_budget(target: Path, max_file_bytes: int = 3_000_000) -> BudgetReport:
+    if max_file_bytes <= 0:
+        raise ValueError("max_file_bytes must be positive")
     root = target.resolve()
     if not root.exists():
         raise FileNotFoundError(f"Path not found: {root}")
 
     if root.is_file():
-        text = root.read_text(encoding="utf-8", errors="ignore")
+        if root.stat().st_size > max_file_bytes or root.suffix.lower() in BINARY_EXTS:
+            raise ValueError("File exceeds scan limit or is a recognized binary type")
+        with root.open("rb") as stream:
+            raw = stream.read(max_file_bytes + 1)
+        if len(raw) > max_file_bytes or b"\x00" in raw:
+            raise ValueError("File exceeds scan limit or contains binary data")
+        text = raw.decode("utf-8")
         tok = estimate_text_tokens(text, root.suffix)
         is_hog, reason = _detect_hog(root, tok)
         ft = FileTokens(root.name, tok, root.stat().st_size, is_hog, reason)
@@ -123,7 +131,7 @@ def analyze_budget(target: Path, max_file_bytes: int = 3_000_000) -> BudgetRepor
     total_bytes = 0
 
     for path in sorted(root.rglob("*")):
-        if not path.is_file():
+        if path.is_symlink() or not path.is_file():
             continue
         rel_parts = path.relative_to(root).parts
         if any(part in SKIP_DIRS for part in rel_parts[:-1]):
@@ -134,8 +142,12 @@ def analyze_budget(target: Path, max_file_bytes: int = 3_000_000) -> BudgetRepor
             size = path.stat().st_size
             if size > max_file_bytes:
                 continue
-            text = path.read_text(encoding="utf-8", errors="ignore")
-        except OSError:
+            with path.open("rb") as stream:
+                raw = stream.read(max_file_bytes + 1)
+            if len(raw) > max_file_bytes or b"\x00" in raw:
+                continue
+            text = raw.decode("utf-8")
+        except (OSError, UnicodeDecodeError):
             continue
 
         tok = estimate_text_tokens(text, path.suffix)
@@ -209,5 +221,10 @@ def generate_aiignore(report: BudgetReport) -> str:
         lines.append("")
         lines.append("# Detected context hogs in this repository")
         for hog in report.hogs[:25]:
-            lines.append(f"{hog.path}  # ~{hog.tokens:,} tokens ({hog.hog_reason})")
+            if any(c in hog.path for c in "\r\n"):
+                continue
+            # Ignore syntax has no inline comments; escape pattern metacharacters.
+            escaped = "".join("\\" + c if c in "[]*?#!\\ " else c for c in hog.path)
+            lines.append(f"# ~{hog.tokens:,} tokens ({hog.hog_reason})")
+            lines.append("/" + escaped)
     return "\n".join(lines) + "\n"
