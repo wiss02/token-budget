@@ -83,7 +83,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     args = parser.parse_args(argv)
     try:
         return args.func(args)
-    except FileNotFoundError as exc:
+    except (FileNotFoundError, ValueError, UnicodeDecodeError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
 

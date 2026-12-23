@@ -39,3 +39,11 @@ token-budget ignore . -o .cursorignore
 ## License
 
 MIT License — see [LICENSE](LICENSE).
+
+## Estimation limits
+
+Token counts are character-based heuristics rather than exact model tokenization. The built-in pricing table is illustrative and may be outdated; verify current provider prices independently. Directory scans skip symlinks and non-UTF-8/binary files. Generated ignore patterns are gitignore-style suggestions; confirm your agent supports that syntax and review before installing.
+
+## Maintenance
+
+See [CONTRIBUTING.md](CONTRIBUTING.md), [SECURITY.md](SECURITY.md) and [CHANGELOG.md](CHANGELOG.md).
